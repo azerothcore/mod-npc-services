@@ -7,6 +7,7 @@
 
 #include "npc_services.h"
 #include "Chat.h"
+#include "DBCStores.h"
 #include "Group.h"
 #include "SpellHistory.h"
 
@@ -28,6 +29,18 @@ static void ResetInstances(Player* player)
     }
 }
 
+// ResetInstances() keeps the bind of the map a player is on, so a member inside an instance would keep it.
+static bool IsAnyMemberInInstance(Group* group)
+{
+    bool inside = false;
+    group->DoForAllMembers([&inside](Player* member)
+    {
+        MapEntry const* map = sMapStore.LookupEntry(member->GetMapId());
+        inside = inside || (map && map->IsDungeon());
+    });
+    return inside;
+}
+
 bool NpcServices::OnGossipHello(Player* player, Creature* creature)
 {
     // Restore Health and Mana
@@ -38,7 +51,7 @@ bool NpcServices::OnGossipHello(Player* player, Creature* creature)
     if (Group* group = player->GetGroup())
         if (group->IsLeader(player->GetGUID()))
             AddGossipItemFor(player, 10, "|TInterface\\icons\\Achievement_BG_winAB_underXminutes:40:40:-18|t Reset Instances for my Group", GOSSIP_SENDER_MAIN, 11,
-                "Reset instances for your whole group? Every online member loses their saved instance progress.", 0, false);
+                "Reset instances for your whole group? Every online member loses their saved instance progress. Nobody may be inside an instance.", 0, false);
     // Reset Cooldowns
     AddGossipItemFor(player, 10, "|TInterface\\icons\\SPELL_HOLY_BORROWEDTIME:40:40:-18|t Reset Cooldowns", GOSSIP_SENDER_MAIN, 3);
     // Leave Combat
@@ -99,13 +112,22 @@ bool NpcServices::OnGossipSelect(Player* player, Creature* /*creature*/, uint32 
             if (!group || !group->IsLeader(player->GetGUID()))
             {
                 ChatHandler(player->GetSession()).SendNotification("Only the group leader can do this!");
-                return false;
+                return true;
+            }
+
+            if (IsAnyMemberInInstance(group))
+            {
+                ChatHandler(player->GetSession()).SendNotification("Everyone in the group must leave their instance first!");
+                return true;
             }
 
             // Every online member: a member's own permanent bind wins over the leader's.
-            group->DoForAllMembers([](Player* member) { ResetInstances(member); });
+            group->DoForAllMembers([](Player* member)
+            {
+                ResetInstances(member);
+                ChatHandler(member->GetSession()).SendNotification("|cffFFFF00NPC SERVICES \n |cffFFFFFFInstances succesfully reseted for your group!");
+            });
 
-            ChatHandler(player->GetSession()).SendNotification("|cffFFFF00NPC SERVICES \n |cffFFFFFFInstances succesfully reseted for your group!");
             player->CastSpell(player, 59908);
             return true;
         }

@@ -15,7 +15,7 @@
 - Character services:
 
 1. Restore Health & Mana
-2. Reset Instances
+2. Reset Instances (the group leader can also reset them for the whole group)
 3. Reset Cooldowns
 4. Leave Combat
 5. Remove Sickness
