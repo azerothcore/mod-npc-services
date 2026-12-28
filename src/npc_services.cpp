@@ -38,7 +38,7 @@ bool NpcServices::OnGossipHello(Player* player, Creature* creature)
     if (Group* group = player->GetGroup())
         if (group->IsLeader(player->GetGUID()))
             AddGossipItemFor(player, 10, "|TInterface\\icons\\Achievement_BG_winAB_underXminutes:40:40:-18|t Reset Instances for my Group", GOSSIP_SENDER_MAIN, 11,
-                "Reset instances for your whole group? Every online member, bots included, loses their saved instance progress.", 0, false);
+                "Reset instances for your whole group? Every online member loses their saved instance progress.", 0, false);
     // Reset Cooldowns
     AddGossipItemFor(player, 10, "|TInterface\\icons\\SPELL_HOLY_BORROWEDTIME:40:40:-18|t Reset Cooldowns", GOSSIP_SENDER_MAIN, 3);
     // Leave Combat
@@ -102,7 +102,7 @@ bool NpcServices::OnGossipSelect(Player* player, Creature* /*creature*/, uint32 
                 return false;
             }
 
-            // Every online member, bots included: a member's own permanent bind wins over the leader's.
+            // Every online member: a member's own permanent bind wins over the leader's.
             group->DoForAllMembers([](Player* member) { ResetInstances(member); });
 
             ChatHandler(player->GetSession()).SendNotification("|cffFFFF00NPC SERVICES \n |cffFFFFFFInstances succesfully reseted for your group!");
