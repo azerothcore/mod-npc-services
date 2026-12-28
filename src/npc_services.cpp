@@ -7,7 +7,26 @@
 
 #include "npc_services.h"
 #include "Chat.h"
+#include "Group.h"
 #include "SpellHistory.h"
+
+static void ResetInstances(Player* player)
+{
+    for (uint8 i = 0; i < MAX_DIFFICULTY; ++i)
+    {
+        BoundInstancesMap const& m_boundInstances = sInstanceSaveMgr->PlayerGetBoundInstances(player->GetGUID(), Difficulty(i));
+        for (BoundInstancesMap::const_iterator itr = m_boundInstances.begin(); itr != m_boundInstances.end();)
+        {
+            if (itr->first != player->GetMapId())
+            {
+                sInstanceSaveMgr->PlayerUnbindInstance(player->GetGUID(), itr->first, Difficulty(i), true, player);
+                itr = m_boundInstances.begin();
+            }
+            else
+                ++itr;
+        }
+    }
+}
 
 bool NpcServices::OnGossipHello(Player* player, Creature* creature)
 {
@@ -15,6 +34,11 @@ bool NpcServices::OnGossipHello(Player* player, Creature* creature)
     AddGossipItemFor(player, 10, "|TInterface\\icons\\Spell_Nature_Regenerate:40:40:-18|t Restore HP and MP", GOSSIP_SENDER_MAIN, 1);
     // Reset Instances
     AddGossipItemFor(player, 10, "|TInterface\\icons\\Achievement_BG_winAB_underXminutes:40:40:-18|t Reset Instances", GOSSIP_SENDER_MAIN, 2);
+    // Reset Instances for the whole group
+    if (Group* group = player->GetGroup())
+        if (group->IsLeader(player->GetGUID()))
+            AddGossipItemFor(player, 10, "|TInterface\\icons\\Achievement_BG_winAB_underXminutes:40:40:-18|t Reset Instances for my Group", GOSSIP_SENDER_MAIN, 11,
+                "Reset instances for your whole group? Every online member, bots included, loses their saved instance progress.", 0, false);
     // Reset Cooldowns
     AddGossipItemFor(player, 10, "|TInterface\\icons\\SPELL_HOLY_BORROWEDTIME:40:40:-18|t Reset Cooldowns", GOSSIP_SENDER_MAIN, 3);
     // Leave Combat
@@ -60,25 +84,31 @@ bool NpcServices::OnGossipSelect(Player* player, Creature* /*creature*/, uint32 
 
         case 2: // Reset Instances
             CloseGossipMenuFor(player);
-            for (uint8 i = 0; i < MAX_DIFFICULTY; ++i)
-            {
-                BoundInstancesMap const& m_boundInstances = sInstanceSaveMgr->PlayerGetBoundInstances(player->GetGUID(), Difficulty(i));
-                for (BoundInstancesMap::const_iterator itr = m_boundInstances.begin(); itr != m_boundInstances.end();)
-                {
-                    if (itr->first != player->GetMapId())
-                    {
-                        sInstanceSaveMgr->PlayerUnbindInstance(player->GetGUID(), itr->first, Difficulty(i), true, player);
-                        itr = m_boundInstances.begin();
-                    }
-                    else
-                        ++itr;
-                }
-            }
+            ResetInstances(player);
 
            ChatHandler(player->GetSession()).SendNotification("|cffFFFF00NPC SERVICES \n |cffFFFFFFInstances succesfully reseted!");
             player->CastSpell(player, 59908);
             return true;
             break;
+
+        case 11: // Reset Instances for the whole group
+        {
+            CloseGossipMenuFor(player);
+            Group* group = player->GetGroup();
+            // The menu may be stale: leadership can pass on while it is open.
+            if (!group || !group->IsLeader(player->GetGUID()))
+            {
+                ChatHandler(player->GetSession()).SendNotification("Only the group leader can do this!");
+                return false;
+            }
+
+            // Every online member, bots included: a member's own permanent bind wins over the leader's.
+            group->DoForAllMembers([](Player* member) { ResetInstances(member); });
+
+            ChatHandler(player->GetSession()).SendNotification("|cffFFFF00NPC SERVICES \n |cffFFFFFFInstances succesfully reseted for your group!");
+            player->CastSpell(player, 59908);
+            return true;
+        }
 
         case 3: // Reset Cooldowns
             CloseGossipMenuFor(player);
